@@ -1995,6 +1995,15 @@
     .login-card-single .login-panel { padding-inline: 24px; }
   }
 
+  /* v2.2: selecao de especialidades */
+  .specialty-options { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+  .specialty-option { display:flex; align-items:center; gap:8px; min-height:42px; padding:9px 10px; border:1px solid var(--border-ui-strong); border-radius:10px; background:white; cursor:pointer; color:var(--cinza-700); font-size:.82rem; font-weight:650; text-transform:none; letter-spacing:0; }
+  .specialty-option:has(input:checked) { background:var(--azul-soft); border-color:var(--azul); color:var(--azul-escuro); }
+  .specialty-option input { appearance:auto; width:16px; height:16px; min-height:0; padding:0; margin:0; accent-color:var(--azul); flex-shrink:0; }
+  .specialty-option input:focus-visible { outline:2px solid var(--azul); outline-offset:3px; }
+  .field.has-error .specialty-options { outline:1px solid var(--vermelho); outline-offset:3px; border-radius:10px; }
+  @media(max-width:1080px) { .specialty-options {grid-template-columns:repeat(2,minmax(0,1fr));} }
+  @media(max-width:420px) { .specialty-options {grid-template-columns:1fr;} }
 </style>
 </head>
 
@@ -2055,7 +2064,7 @@
       <button class="tab-btn" data-tab="cadastro" onclick="goTo('cadastro')">
         <span class="nav-icon material-symbols-rounded" aria-hidden="true">person_add</span> Cadastro
       </button>
-      <button class="tab-btn" data-tab="lista" onclick="goTo('lista')">
+      <button class="tab-btn" data-tab="lista" onclick="clearFilters(); goTo('lista')">
         <span class="nav-icon material-symbols-rounded" aria-hidden="true">list_alt</span> Lista de espera
       </button>
       <button class="tab-btn" data-tab="historico" onclick="goTo('historico')">
@@ -2078,8 +2087,8 @@
         <div class="card">
           <div class="card-head">
             <div>
-              <h3 class="card-title">Pacientes por especialidade</h3>
-              <p class="card-caption">Distribuição da lista ativa.</p>
+              <h3 class="card-title">Registros por especialidade</h3>
+              <p class="card-caption">Distribuição dos registros em espera por especialidade.</p>
             </div>
           </div>
           <div class="card-body">
@@ -2164,9 +2173,10 @@
           <h3 data-step="2">Dados do acolhimento</h3>
 
           <div class="form-grid">
-            <div class="field">
-              <label for="especialidade">Especialidade <span class="required-mark" aria-hidden="true">*</span></label>
-              <select id="especialidade"></select>
+            <div class="field span-4">
+              <label id="especialidadeLabel">Especialidades <span class="required-mark" aria-hidden="true">*</span></label>
+              <div id="especialidade" class="specialty-options" role="group" aria-labelledby="especialidadeLabel" aria-describedby="especialidadeHelp" tabindex="-1"></div>
+              <span class="field-help" id="especialidadeHelp">Selecione uma ou mais especialidades. Cada uma terá um registro independente, com os dados preenchidos abaixo.</span>
             </div>
 
             <div class="field">
@@ -2237,15 +2247,15 @@
 
     <section id="lista" class="section">
       <div class="print-title">
-        <h2>Lista de Espera Acolhimento</h2>
+        <h2 id="printListTitle">Lista de Espera Acolhimento</h2>
         <p>Setor de acolhimento · Hapvida · <span id="printDate"></span></p>
       </div>
 
       <div class="page-head">
         <div>
           <div class="eyebrow">Gestão de pacientes</div>
-          <h2 class="page-title">Lista de espera</h2>
-          <p class="page-subtitle">Filtre, edite, exporte para Excel ou imprima a lista.</p>
+          <h2 class="page-title" id="listTitle">Lista de espera</h2>
+          <p class="page-subtitle">Acompanhe a fila de espera ou use o filtro Agendados para consultar agendados e atendidos.</p>
         </div>
 
         <div class="right-actions top-actions">
@@ -2264,7 +2274,7 @@
         </div>
 
         <div class="quick-filters" aria-label="Filtros rápidos por status">
-          <button class="quick-filter active" type="button" data-status="" onclick="setQuickStatus('')">Todos</button>
+          <button class="quick-filter active" type="button" data-status="" onclick="setQuickStatus('')">Em espera</button>
           <button class="quick-filter" type="button" data-status="Aguardando contato" onclick="setQuickStatus('Aguardando contato')">Aguardando contato</button>
           <button class="quick-filter" type="button" data-status="Aguardando vaga" onclick="setQuickStatus('Aguardando vaga')">Aguardando vaga</button>
           <button class="quick-filter" type="button" data-status="Agendado" onclick="setQuickStatus('Agendado')">Agendados</button>
@@ -2308,7 +2318,7 @@
       <div class="card">
         <div class="card-head">
           <div>
-            <h3 class="card-title">Pacientes ativos</h3>
+            <h3 class="card-title" id="listCardTitle">Pacientes em espera</h3>
             <p class="card-caption" id="listCount">0 pacientes encontrados</p>
           </div>
         </div>
@@ -2436,6 +2446,13 @@ const statuses = [
 ];
 
 const finalStatuses = ["Atendido", "Cancelado"];
+const effectiveStatus = p => p.statusFinal || p.status;
+const waitingPatients = () => db.patients.filter(p => p.status !== "Agendado");
+const scheduledPatients = () => [
+  ...db.patients.filter(p => p.status === "Agendado"),
+  ...db.history.filter(p => effectiveStatus(p) === "Atendido")
+];
+const waitingDays = p => daysBetween(p.dataEntrada, effectiveStatus(p) === "Atendido" ? p.dataConclusao : null);
 
 const statusClass = {
   "Aguardando contato": "badge-yellow",
@@ -2637,6 +2654,7 @@ function rowActionItems(source) {
 
   return [
     { action: "edit", icon: "edit", label: "Editar cadastro" },
+    { action: "schedule", icon: "event_available", label: "Marcar como agendado", className: "primary" },
     { action: "attended", icon: "check_circle", label: "Marcar como atendido", className: "success" },
     { action: "cancel", icon: "cancel", label: "Cancelar cadastro", className: "warning" },
     { action: "delete", icon: "delete", label: "Excluir definitivamente", className: "danger separator" }
@@ -2721,6 +2739,11 @@ function runRowAction(action) {
   if (!context) return;
 
   if (action === "edit") editPatient(context.id, context.source);
+  if (action === "schedule") {
+    editPatient(context.id, context.source);
+    document.getElementById("status").value = "Agendado";
+    document.getElementById("dataAgendamento").focus();
+  }
   if (action === "attended") finishPatient(context.id, "Atendido");
   if (action === "cancel") finishPatient(context.id, "Cancelado");
   if (action === "restore") restorePatient(context.id);
@@ -2781,7 +2804,7 @@ function validatePatientForm(item) {
   const errors = [];
   if (!item.nome) errors.push(["nome", "Informe o nome completo."]);
   if (!item.telefone) errors.push(["telefone", "Informe um telefone para contato."]);
-  if (!item.especialidade) errors.push(["especialidade", "Selecione a especialidade."]);
+  if (!item.especialidade) errors.push(["especialidade", "Selecione pelo menos uma especialidade."]);
   if (!item.dataEntrada) errors.push(["dataEntrada", "Informe a data de entrada."]);
   errors.forEach(([id, message]) => showFieldError(id, message));
   if (errors.length) {
@@ -2858,6 +2881,13 @@ function waitTimeClass(days) {
 }
 
 async function apiRequest(action, payload = {}) {
+  if (action === "create") {
+    const patients = payload.patients.map(patientForSupabase);
+    const { error } = await supabaseClient.from("pacientes").insert(patients);
+    if (error) throw new Error(error.message || "Erro ao cadastrar no Supabase.");
+    return { success: true };
+  }
+
   if (action === "save") {
     const patient = patientForSupabase(payload.patient || {});
 
@@ -2899,7 +2929,7 @@ async function loadDB() {
     if (error) throw new Error(error.message || "Erro ao carregar pacientes.");
 
     const allPatients = Array.isArray(data) ? data : [];
-    const historyFromPatients = allPatients.filter(p => finalStatuses.includes(p.statusFinal || p.status));
+    const historyFromPatients = allPatients.filter(p => finalStatuses.includes(effectiveStatus(p))).map(p => ({ ...p, status: effectiveStatus(p) }));
     const activeFromPatients = allPatients.filter(p => !finalStatuses.includes(p.statusFinal || p.status));
 
     return {
@@ -2946,38 +2976,48 @@ function showToast(message, type = "success") {
   }, 2800);
 }
 
+function renderSpecialtyChoices(selected = [], single = false) {
+  const group = document.getElementById("especialidade");
+  const options = [...new Set([...especialidades, ...selected.filter(Boolean)])];
+  group.innerHTML = "";
+  options.forEach((spec, index) => {
+    const label = document.createElement("label");
+    label.className = "specialty-option";
+    const input = document.createElement("input");
+    input.type = single ? "radio" : "checkbox";
+    input.name = "especialidadesCadastro";
+    input.id = `especialidadeOpcao${index}`;
+    input.value = spec;
+    input.checked = selected.includes(spec);
+    label.append(input, document.createTextNode(spec));
+    group.appendChild(label);
+  });
+  document.getElementById("especialidadeLabel").firstChild.textContent = single ? "Especialidade " : "Especialidades ";
+  document.getElementById("especialidadeHelp").textContent = single
+    ? "Edite a especialidade deste registro. Os demais registros do paciente não serão alterados."
+    : "Selecione uma ou mais especialidades. Cada uma terá um registro independente, com os dados preenchidos abaixo.";
+}
+
+function selectedSpecialties() {
+  return Array.from(document.querySelectorAll("#especialidade input:checked"), input => input.value);
+}
+
 function fillOptions() {
-  const especialidadeSelects = [
-    document.getElementById("especialidade"),
-    document.getElementById("filtroEspecialidade")
-  ];
+  renderSpecialtyChoices();
+  const specialtyFilter = document.getElementById("filtroEspecialidade");
+  specialtyFilter.innerHTML = '<option value="">Todas</option>';
+  especialidades.forEach(item => specialtyFilter.add(new Option(item, item)));
 
-  especialidadeSelects.forEach((select, index) => {
-    select.innerHTML = index === 0
-      ? '<option value="">Selecione</option>'
-      : '<option value="">Todas</option>';
+  const status = document.getElementById("status");
+  status.innerHTML = "";
+  statuses.forEach(item => status.add(new Option(item, item)));
+  status.value = "Aguardando contato";
 
-    especialidades.forEach(item => {
-      select.insertAdjacentHTML("beforeend", `<option>${item}</option>`);
-    });
+  const filter = document.getElementById("filtroStatus");
+  filter.innerHTML = '<option value="">Em espera</option>';
+  statuses.filter(item => item !== "Cancelado").forEach(item => {
+    filter.add(new Option(item === "Agendado" ? "Agendados e atendidos" : item, item));
   });
-
-  const statusSelects = [
-    document.getElementById("status"),
-    document.getElementById("filtroStatus")
-  ];
-
-  statusSelects.forEach((select, index) => {
-    select.innerHTML = index === 0
-      ? ""
-      : '<option value="">Todos</option>';
-
-    statuses.forEach(item => {
-      select.insertAdjacentHTML("beforeend", `<option>${item}</option>`);
-    });
-  });
-
-  document.getElementById("status").value = "Aguardando contato";
 }
 
 function updateProfessionalsList() {
@@ -3143,7 +3183,8 @@ function getFormData() {
     responsavel: document.getElementById("responsavel").value.trim(),
     matricula: document.getElementById("matricula").value.trim(),
     unidade: currentUser?.unidade || document.getElementById("unidade").value,
-    especialidade: document.getElementById("especialidade").value,
+    especialidade: selectedSpecialties()[0] || "",
+    especialidades: selectedSpecialties(),
     profissional: document.getElementById("profissional").value.trim(),
     prioridade: document.getElementById("prioridade").value,
     status: document.getElementById("status").value,
@@ -3157,61 +3198,47 @@ function getFormData() {
 }
 
 async function savePatient() {
+  const saveButton = document.getElementById("saveBtn");
+  if (saveButton.disabled || !currentUser?.unidade) return;
   const item = getFormData();
-
   if (!validatePatientForm(item)) {
     showToast("Revise os campos obrigatórios destacados.", "error");
     return;
   }
-
-  const original =
-    db.patients.find(p => p.id === editingId) ||
-    db.history.find(p => p.id === editingId);
-
+  const isEditing = editingId !== null;
+  const original = db.patients.find(p => p.id === editingId) || db.history.find(p => p.id === editingId);
+  const selected = item.especialidades;
+  delete item.especialidades;
   item.criadoEm = original?.criadoEm || new Date().toISOString();
-
   if (finalStatuses.includes(item.status)) {
     item.statusFinal = item.status;
-    item.dataConclusao = item.status === "Atendido"
-      ? (item.dataAgendamento || todayISO())
-      : todayISO();
-
-    db.patients = db.patients.filter(p => p.id !== item.id);
-
-    const historyIndex = db.history.findIndex(p => p.id === item.id);
-
-    if (historyIndex >= 0) {
-      db.history[historyIndex] = item;
-    } else {
-      db.history.unshift(item);
-    }
+    item.dataConclusao = original && effectiveStatus(original) === item.status && original.dataConclusao
+      ? original.dataConclusao
+      : item.status === "Atendido" ? (item.dataAgendamento || todayISO()) : todayISO();
   } else {
-    delete item.statusFinal;
-    delete item.dataConclusao;
-
-    db.history = db.history.filter(p => p.id !== item.id);
-
-    const index = db.patients.findIndex(p => p.id === item.id);
-
-    if (index >= 0) {
-      db.patients[index] = item;
-    } else {
-      db.patients.unshift(item);
-    }
+    item.statusFinal = null;
+    item.dataConclusao = null;
   }
 
-  const saveButton = document.getElementById("saveBtn");
+  // A single batch insert prevents partial registration and never overwrites another patient.
+  const baseId = Math.max(Date.now(), ...db.patients.map(p => Number(p.id) + 1), ...db.history.map(p => Number(p.id) + 1));
+  const records = selected.map((spec, index) => ({
+    ...item, id: isEditing ? item.id : baseId + index, especialidade: spec
+  }));
   try {
-    setButtonLoading(saveButton, true, editingId ? "Atualizando..." : "Salvando...");
-    await apiRequest("save", { patient: item });
+    setButtonLoading(saveButton, true, isEditing ? "Atualizando..." : "Salvando...");
+    if (isEditing) await apiRequest("save", { patient: records[0] });
+    else await apiRequest("create", { patients: records });
     db = await loadDB();
     updateProfessionalsList();
     clearForm();
+    clearFilters();
+    if (["Agendado", "Atendido"].includes(item.status)) setQuickStatus("Agendado");
     renderDashboard();
     renderList();
     renderHistory();
-    showToast("Paciente salvo com sucesso.");
-    goTo("lista");
+    showToast(records.length > 1 ? `${records.length} especialidades cadastradas com sucesso.` : "Paciente salvo com sucesso.");
+    goTo(item.status === "Cancelado" ? "historico" : "lista");
   } catch (error) {
     console.error(error);
     showToast(error.message || "Erro ao salvar paciente.", "error");
@@ -3245,7 +3272,7 @@ function clearForm() {
     document.getElementById(id).value = "";
   });
 
-  document.getElementById("especialidade").value = "";
+  renderSpecialtyChoices();
   document.getElementById("unidade").value = currentUser?.unidade || "Vieiralves";
   document.getElementById("prioridade").value = "Média";
   document.getElementById("status").value = "Aguardando contato";
@@ -3273,7 +3300,6 @@ function editPatient(id, source = "patients") {
     "responsavel",
     "matricula",
     "unidade",
-    "especialidade",
     "profissional",
     "prioridade",
     "status",
@@ -3286,6 +3312,8 @@ function editPatient(id, source = "patients") {
     document.getElementById(idField).value = item[idField] || "";
   });
 
+  renderSpecialtyChoices([item.especialidade], true);
+  document.getElementById("status").value = effectiveStatus(item);
   goTo("cadastro");
 }
 
@@ -3297,7 +3325,7 @@ async function finishPatient(id, finalStatus) {
   const confirmed = await confirmAction({
     title: finalStatus === "Atendido" ? "Confirmar atendimento" : "Cancelar cadastro",
     message: finalStatus === "Atendido"
-      ? `Marcar ${item.nome} como atendido e mover o registro para o histórico?`
+      ? `Marcar ${item.nome} como atendido? O registro sairá da fila e ficará no histórico e no painel de agendados.`
       : `Marcar ${item.nome} como cancelado e mover o registro para o histórico?`,
     confirmText: finalStatus === "Atendido" ? "Confirmar atendimento" : "Cancelar cadastro",
     danger: finalStatus !== "Atendido"
@@ -3305,19 +3333,12 @@ async function finishPatient(id, finalStatus) {
 
   if (!confirmed) return;
 
-  item.status = finalStatus;
-  item.statusFinal = finalStatus;
-  item.dataConclusao = finalStatus === "Atendido"
-    ? (item.dataAgendamento || todayISO())
-    : todayISO();
-
-  item.atualizadoEm = new Date().toISOString();
-
-  db.patients = db.patients.filter(p => p.id !== id);
-  db.history.unshift(item);
+  const updated = { ...item, status: finalStatus, statusFinal: finalStatus,
+    dataConclusao: finalStatus === "Atendido" ? (item.dataAgendamento || todayISO()) : todayISO(),
+    atualizadoEm: new Date().toISOString() };
 
   try {
-    await apiRequest("save", { patient: item });
+    await apiRequest("save", { patient: updated });
     db = await loadDB();
     renderDashboard();
     renderList();
@@ -3334,16 +3355,10 @@ async function restorePatient(id) {
 
   if (!item) return;
 
-  item.status = "Aguardando contato";
-
-  delete item.statusFinal;
-  delete item.dataConclusao;
-
-  db.history = db.history.filter(p => p.id !== id);
-  db.patients.unshift(item);
-
+  const updated = { ...item, status: "Aguardando contato", statusFinal: null,
+    dataConclusao: null, atualizadoEm: new Date().toISOString() };
   try {
-    await apiRequest("save", { patient: item });
+    await apiRequest("save", { patient: updated });
     db = await loadDB();
     renderDashboard();
     renderList();
@@ -3370,12 +3385,6 @@ async function deletePatient(id, source = "patients") {
 
   if (!ok) return;
 
-  if (source === "history") {
-    db.history = db.history.filter(p => p.id !== id);
-  } else {
-    db.patients = db.patients.filter(p => p.id !== id);
-  }
-
   try {
     await apiRequest("delete", { id });
     db = await loadDB();
@@ -3396,7 +3405,9 @@ function filteredPatients() {
   const profissional = normalize(document.getElementById("filtroProfissional").value);
   const prioridade = document.getElementById("filtroPrioridade").value;
 
-  let rows = [...db.patients];
+  let rows = status === "Agendado" ? scheduledPatients()
+    : status === "Atendido" ? db.history.filter(p => effectiveStatus(p) === "Atendido")
+    : waitingPatients();
 
   if (q) {
     rows = rows.filter(p =>
@@ -3408,8 +3419,8 @@ function filteredPatients() {
     rows = rows.filter(p => p.especialidade === esp);
   }
 
-  if (status) {
-    rows = rows.filter(p => p.status === status);
+  if (status && status !== "Agendado") {
+    rows = rows.filter(p => effectiveStatus(p) === status);
   }
 
   if (profissional) {
@@ -3443,9 +3454,14 @@ function renderList() {
   const empty = document.getElementById("listEmpty");
 
   currentList = filteredPatients();
+  const filterStatus = document.getElementById("filtroStatus").value;
+  const scheduledView = filterStatus === "Agendado" || filterStatus === "Atendido";
+  document.getElementById("listTitle").textContent = scheduledView ? "Agendados e atendidos" : "Lista de espera";
+  document.getElementById("printListTitle").textContent = scheduledView ? "Agendados e atendidos - Acolhimento" : "Lista de Espera Acolhimento";
+  document.getElementById("listCardTitle").textContent = filterStatus === "Atendido" ? "Pacientes atendidos" : scheduledView ? "Pacientes agendados e atendidos" : "Pacientes em espera";
 
   document.getElementById("listCount").textContent =
-    `${currentList.length} paciente${currentList.length === 1 ? "" : "s"} encontrado${currentList.length === 1 ? "" : "s"}`;
+    `${currentList.length} registro${currentList.length === 1 ? "" : "s"} encontrado${currentList.length === 1 ? "" : "s"}`;
 
   if (!currentList.length) {
     tbody.innerHTML = "";
@@ -3457,7 +3473,7 @@ function renderList() {
 
   tbody.innerHTML = currentList.map((p, index) => {
     const age = ageFromDate(p.nascimento);
-    const waitDays = Number(daysBetween(p.dataEntrada)) || 0;
+    const waitDays = Number(waitingDays(p)) || 0;
 
     return `<tr>
       <td class="mono"><strong>${index + 1}</strong></td>
@@ -3480,6 +3496,7 @@ function renderList() {
         <div>Entrada: <strong>${formatDate(p.dataEntrada)}</strong></div>
         <div class="muted">Contato: ${formatDate(p.dataContato)}</div>
         <div class="muted">Agendamento: ${formatDate(p.dataAgendamento)}</div>
+        ${effectiveStatus(p) === "Atendido" ? `<div class="muted">Conclusão: ${formatDate(p.dataConclusao)}</div>` : ""}
       </td>
 
       <td class="mono"><span class="wait-time ${waitTimeClass(waitDays)}"><strong>${waitDays}</strong> dia${waitDays === 1 ? "" : "s"}</span></td>
@@ -3493,7 +3510,7 @@ function renderList() {
             aria-haspopup="menu"
             aria-expanded="false"
             data-id="${escapeHTML(String(p.id))}"
-            data-source="patients"
+            data-source="${finalStatuses.includes(effectiveStatus(p)) ? "history" : "patients"}"
             onclick="openRowActionMenu(event)"
             title="Mais ações"
           ><span class="material-symbols-rounded" aria-hidden="true">more_horiz</span></button>
@@ -3560,10 +3577,10 @@ function renderHistory() {
 }
 
 function renderDashboard() {
-  const active = db.patients;
+  const active = waitingPatients();
 
   const highPriority = active.filter(p => p.prioridade === "Alta").length;
-  const scheduled = active.filter(p => p.status === "Agendado").length;
+  const scheduled = scheduledPatients().length;
   const waitingContact = active.filter(p => p.status === "Aguardando contato").length;
 
   const avgDays = active.length
@@ -3571,10 +3588,10 @@ function renderDashboard() {
     : 0;
 
   document.getElementById("statsGrid").innerHTML = `
-    <div class="stat accent-blue clickable" role="button" tabindex="0" onclick="goTo('lista')" onkeydown="if(event.key==='Enter')goTo('lista')">
+    <div class="stat accent-blue clickable" role="button" tabindex="0" onclick="applyDashboardFilter('waiting')" onkeydown="if(event.key==='Enter')applyDashboardFilter('waiting')">
       <div class="stat-top"><small>Lista ativa</small><span class="stat-icon">${iconSVG("users")}</span></div>
       <strong>${active.length}</strong>
-      <span>pacientes em acompanhamento</span>
+      <span>registros em espera</span>
     </div>
 
     <div class="stat accent-yellow clickable" role="button" tabindex="0" onclick="applyDashboardFilter('contact')" onkeydown="if(event.key==='Enter')applyDashboardFilter('contact')">
@@ -3592,7 +3609,7 @@ function renderDashboard() {
     <div class="stat accent-green clickable" role="button" tabindex="0" onclick="applyDashboardFilter('scheduled')" onkeydown="if(event.key==='Enter')applyDashboardFilter('scheduled')">
       <div class="stat-top"><small>Agendados</small><span class="stat-icon">${iconSVG("calendar")}</span></div>
       <strong>${scheduled}</strong>
-      <span>com data prevista</span>
+      <span>registros agendados e atendidos</span>
     </div>
 
     <div class="stat accent-orange">
@@ -3625,7 +3642,7 @@ function renderDashboard() {
     </div>`;
   }).join("");
 
-  const recent = [...active]
+  const recent = [...db.patients, ...db.history]
     .sort((a, b) => new Date(b.criadoEm || b.atualizadoEm || 0) - new Date(a.criadoEm || a.atualizadoEm || 0))
     .slice(0, 6);
 
@@ -3643,7 +3660,7 @@ function renderDashboard() {
 }
 
 function exportExcel() {
-  const rows = currentList.length ? currentList : filteredPatients();
+  const rows = filteredPatients();
 
   const header = [
     "Nome",
@@ -3678,7 +3695,7 @@ function exportExcel() {
       formatDate(p.dataEntrada),
       formatDate(p.dataContato),
       formatDate(p.dataAgendamento),
-      daysBetween(p.dataEntrada),
+      waitingDays(p),
       p.turno,
       p.observacoes
     ])
