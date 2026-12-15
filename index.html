@@ -1995,6 +1995,8 @@
     .login-card-single .login-panel { padding-inline: 24px; }
   }
 
+  [hidden] { display: none !important; }
+  @media print { #administracao { display:none !important; } }
   /* v2.2: selecao de especialidades */
   .specialty-options { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
   .specialty-option { display:flex; align-items:center; gap:8px; min-height:42px; padding:9px 10px; border:1px solid var(--border-ui-strong); border-radius:10px; background:white; cursor:pointer; color:var(--cinza-700); font-size:.82rem; font-weight:650; text-transform:none; letter-spacing:0; }
@@ -2020,9 +2022,13 @@
       <div class="login-body">
         <div class="field">
           <label for="loginEmail">Usuário de login</label>
-          <input id="loginEmail" type="text" placeholder="Digite seu usuário" autocomplete="username" inputmode="email" />
+          <input id="loginEmail" type="text" placeholder="Digite seu usuário" autocomplete="username" autocapitalize="none" spellcheck="false" />
         </div>
 
+        <div class="field">
+          <label for="loginPassword">Senha</label>
+          <input id="loginPassword" type="password" placeholder="Digite sua senha" autocomplete="current-password" />
+        </div>
         <button class="btn btn-primary" id="loginBtn" onclick="loginUser()">
           <span>Entrar no sistema</span>
           <span class="btn-icon material-symbols-rounded" aria-hidden="true">arrow_forward</span>
@@ -2069,6 +2075,9 @@
       </button>
       <button class="tab-btn" data-tab="historico" onclick="goTo('historico')">
         <span class="nav-icon material-symbols-rounded" aria-hidden="true">history</span> Histórico
+      </button>
+      <button class="tab-btn" id="adminTab" data-tab="administracao" onclick="goTo('administracao')" hidden>
+        <span class="nav-icon material-symbols-rounded" aria-hidden="true">admin_panel_settings</span> Administração
       </button>
     </nav>
 
@@ -2160,7 +2169,6 @@
               <select id="unidade" disabled aria-describedby="unidadeHelp">
                 <option>Vieiralves</option>
                 <option>Palmares</option>
-                <option>Adrianópolis</option>
                 <option>Adrianopolis</option>
                 <option>Nilton Lins</option>
               </select>
@@ -2349,6 +2357,34 @@
       </div>
     </section>
 
+    <section id="administracao" class="section">
+      <div class="page-head"><div><div class="eyebrow">Controle de acesso</div><h2 class="page-title">Administração de usuários</h2><p class="page-subtitle">Gerencie contas individuais, unidades e permissões.</p></div><button class="btn btn-primary" onclick="clearAdminForm()">Novo usuário</button></div>
+      <div class="card" style="margin-bottom:16px">
+        <div class="card-head"><div><h3 class="card-title" id="adminFormTitle">Cadastrar usuário</h3><p class="card-caption">Senhas atuais nunca são exibidas.</p></div></div>
+        <div class="card-body">
+          <form id="adminForm" autocomplete="off" onsubmit="event.preventDefault(); saveAdminUser();">
+            <div class="form-grid">
+              <div class="field span-2"><label for="adminNome">Nome completo</label><input id="adminNome" required maxlength="120" /></div>
+              <div class="field"><label for="adminLogin">Nome de usuário</label><input id="adminLogin" required minlength="3" maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false" /><span class="field-help">3 a 32 caracteres: letras, números, _ ou -.</span></div>
+              <div class="field"><label for="adminSenha">Senha nova</label><input type="password" id="adminSenha" autocomplete="new-password" minlength="12" maxlength="72" required /><span class="field-help">Mínimo de 12 caracteres.</span></div>
+              <div class="field"><label for="adminUnidade">Unidade de referência</label><select id="adminUnidade" required></select></div>
+              <div class="field"><label for="adminPerfil">Permissão</label><select id="adminPerfil"><option value="funcionario">Funcionário</option><option value="admin">Administrador</option></select></div>
+              <div class="field"><label for="adminAtivo">Situação</label><select id="adminAtivo"><option value="true">Ativo</option><option value="false">Inativo</option></select></div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px">
+              <button class="btn btn-primary" id="adminSaveBtn" type="submit">Cadastrar usuário</button>
+              <button class="btn btn-soft" id="adminLoginBtn" type="button" onclick="changeAdminCredential('login')" hidden>Alterar login</button>
+              <button class="btn btn-soft" id="adminPasswordBtn" type="button" onclick="changeAdminCredential('password')" hidden>Redefinir senha</button>
+              <button class="btn btn-ghost" type="button" onclick="clearAdminForm()">Cancelar / limpar</button>
+            </div>
+            <p class="field-help" id="adminEditHelp" hidden>Use Salvar dados para nome, unidade, permissão e situação. Login e senha são alterados pelos botões próprios.</p>
+          </form>
+        </div>
+      </div>
+      <div class="card"><div class="card-head"><div><h3 class="card-title">Usuários cadastrados</h3><p class="card-caption" id="adminCount">Carregando...</p></div><button class="btn btn-ghost btn-small" onclick="loadAdminUsers()">Atualizar</button></div>
+        <div class="table-wrap"><table style="min-width:720px"><thead><tr><th>Nome</th><th>Login</th><th>Unidade</th><th>Permissão</th><th>Situação</th><th>Ações</th></tr></thead><tbody id="adminUsersBody"></tbody></table></div>
+      </div>
+    </section>
     <section id="historico" class="section">
       <div class="page-head">
         <div>
@@ -2420,8 +2456,9 @@
 <script>
 const SUPABASE_URL = "https://amfzkjnwrlqcpfpsqmxy.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_TtCc6wj-bghvl5ucu8nWew_HJWcbQxv";
-const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
-const USE_LOCAL_FALLBACK = false;
+const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  auth: { storage: window.sessionStorage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: "hapvida-auth-v3" }
+});
 const STORAGE_KEY = "lista_espera_acolhimento_hapvida_profissional_v2_supabase_backup";
 
 const especialidades = [
@@ -2469,7 +2506,14 @@ let editingId = null;
 let currentList = [];
 let currentUser = null;
 const USER_STORAGE_KEY = "lista_espera_usuario_email_v1";
-const unidades = ["Vieiralves", "Palmares", "Adrianópolis", "Adrianopolis", "Nilton Lins"];
+const LOGIN_DOMAIN = "login.hapvida.example.com";
+const usernameValid = value => /^[a-z0-9][a-z0-9_-]{2,31}$/.test(value);
+const usernameEmail = value => `${value}@${LOGIN_DOMAIN}`;
+const isAdmin = () => currentUser?.perfil === "admin" && currentUser?.ativo === true;
+let adminUsers = [];
+let adminEditingId = null;
+let adminBusy = false;
+const unidades = ["Vieiralves", "Palmares", "Adrianopolis", "Nilton Lins"];
 
 function todayISO() {
   const d = new Date();
@@ -2922,15 +2966,16 @@ async function loadDB() {
   }
 
   try {
-    const { data, error } = await supabaseClient
-      .from("pacientes")
-      .select("*")
-      .eq("unidade", currentUser.unidade)
-      .order("id", { ascending: false });
-
-    if (error) throw new Error(error.message || "Erro ao carregar pacientes.");
-
-    const allPatients = Array.isArray(data) ? data : [];
+    const allPatients = [];
+    const pageSize = 500;
+    for (let offset = 0; ; offset += pageSize) {
+      let query = supabaseClient.from("pacientes").select("*");
+      if (!isAdmin()) query = query.eq("unidade", currentUser.unidade);
+      const { data, error } = await query.order("id", { ascending: false }).range(offset, offset + pageSize - 1);
+      if (error) throw new Error(error.message || "Erro ao carregar pacientes.");
+      allPatients.push(...(data || []));
+      if (!data || data.length < pageSize) break;
+    }
     const historyFromPatients = allPatients.filter(p => finalStatuses.includes(effectiveStatus(p))).map(p => ({ ...p, status: effectiveStatus(p) }));
     const activeFromPatients = allPatients.filter(p => !finalStatuses.includes(p.statusFinal || p.status));
 
@@ -2945,25 +2990,6 @@ async function loadDB() {
   }
 }
 
-function loadLocalBackup() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-
-    if (saved && Array.isArray(saved.patients) && Array.isArray(saved.history)) {
-      return saved;
-    }
-  } catch (e) {}
-
-  return { patients: [], history: [] };
-}
-
-function saveLocalBackup(data = db) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-}
-
-function saveDB() {
-  saveLocalBackup(db);
-}
 
 function showToast(message, type = "success") {
   const toast = document.getElementById("toast");
@@ -3006,6 +3032,7 @@ function selectedSpecialties() {
 
 function fillOptions() {
   renderSpecialtyChoices();
+  unidades.forEach(item => document.getElementById("adminUnidade").add(new Option(item, item)));
   const specialtyFilter = document.getElementById("filtroEspecialidade");
   specialtyFilter.innerHTML = '<option value="">Todas</option>';
   especialidades.forEach(item => specialtyFilter.add(new Option(item, item)));
@@ -3049,6 +3076,7 @@ function escapeHTML(value) {
 }
 
 function goTo(id) {
+  if (id === "administracao" && !isAdmin()) return;
   closeRowActionMenu();
   document.querySelectorAll(".section").forEach(section => {
     section.classList.remove("active");
@@ -3066,114 +3094,184 @@ function goTo(id) {
   if (id === "dashboard") renderDashboard();
   if (id === "lista") renderList();
   if (id === "historico") renderHistory();
+  if (id === "administracao") loadAdminUsers();
   if (id === "cadastro" && !editingId) setTimeout(() => document.getElementById("nome")?.focus(), 120);
 
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 
+async function readCurrentProfile(user) {
+  if (!user?.email?.endsWith("@" + LOGIN_DOMAIN)) throw new Error("Conta não habilitada para este sistema.");
+  const { data, error } = await supabaseClient.from("app_usuarios").select("id,nome,unidade,perfil,ativo").eq("id", user.id).maybeSingle();
+  if (error || !data?.ativo || !unidades.includes(data.unidade)) throw new Error("Acesso não habilitado. Procure o administrador.");
+  currentUser = { ...data, login: user.email.split("@")[0] };
+}
+
 async function loginUser() {
-  const email = document.getElementById("loginEmail").value.trim().toLowerCase();
+  const username = document.getElementById("loginEmail").value.trim().toLowerCase();
+  const passwordInput = document.getElementById("loginPassword");
   const loginBtn = document.getElementById("loginBtn");
-
-  if (!email) {
-    showToast("Informe o usuário de acesso.", "error");
-    document.getElementById("loginEmail").focus();
-    return;
+  if (loginBtn.disabled) return;
+  if (!usernameValid(username) || !passwordInput.value) {
+    showToast("Informe um usuário válido e a senha.", "error"); return;
   }
-
   try {
     setButtonLoading(loginBtn, true, "Validando acesso...");
-
-    const { data, error } = await supabaseClient
-      .from("usuarios")
-      .select("email, unidade")
-      .ilike("email", email)
-      .maybeSingle();
-
-    if (error) throw error;
-
-    if (!data) {
-      showToast("Usuário não cadastrado.", "error");
-      return;
-    }
-
-    currentUser = {
-      email: data.email,
-      login: data.email,
-      nome: data.email,
-      unidade: data.unidade
-    };
-
-    localStorage.setItem(USER_STORAGE_KEY, currentUser.email);
+    const { data, error } = await supabaseClient.auth.signInWithPassword({ email: usernameEmail(username), password: passwordInput.value });
+    if (error) throw new Error("Usuário ou senha inválidos.");
+    await readCurrentProfile(data.user);
     await startLoggedArea();
   } catch (error) {
-    console.error(error);
-    showToast(error.message || "Não foi possível validar o usuário.", "error");
+    await logoutUser();
+    showToast(error.message || "Não foi possível acessar.", "error");
   } finally {
+    passwordInput.value = "";
     setButtonLoading(loginBtn, false);
   }
 }
 
 async function startLoggedArea() {
-  setLoading(true, "Carregando pacientes da unidade...");
-  document.getElementById("loginScreen").style.display = "none";
-  document.getElementById("appShell").style.display = "block";
-  document.getElementById("userLabel").style.display = "inline-flex";
-  document.getElementById("logoutBtn").style.display = "inline-flex";
-  document.getElementById("userLabel").textContent = `${currentUser.email} · ${currentUser.unidade}`;
-
-  db = await loadDB();
-  updateProfessionalsList();
-  clearForm();
-  renderDashboard();
-  renderList();
-  renderHistory();
-  setLoading(false);
+  setLoading(true, "Carregando pacientes...");
+  try {
+    document.getElementById("loginScreen").style.display = "none";
+    document.getElementById("appShell").style.display = "block";
+    document.getElementById("userLabel").style.display = "inline-flex";
+    document.getElementById("logoutBtn").style.display = "inline-flex";
+    document.getElementById("adminTab").hidden = !isAdmin();
+    document.getElementById("userLabel").textContent = `${currentUser.login} · ${isAdmin() ? "Todas as unidades" : currentUser.unidade}`;
+    document.getElementById("unidade").disabled = !isAdmin();
+    document.getElementById("unidadeHelp").textContent = isAdmin() ? "Selecione a unidade do paciente." : "Definida automaticamente pelo usuário conectado.";
+    document.querySelector("#dashboard .page-subtitle").textContent = isAdmin() ? "Visão geral dos cadastros de todas as unidades." : "Resumo atualizado automaticamente com base nos cadastros salvos na base online.";
+    db = await loadDB();
+    updateProfessionalsList();
+    clearForm(); clearFilters(); clearAdminForm();
+    renderDashboard(); renderList(); renderHistory(); goTo("dashboard");
+  } finally { setLoading(false); }
 }
 
-function logoutUser() {
-  localStorage.removeItem(USER_STORAGE_KEY);
+async function logoutUser() {
   currentUser = null;
-  db = { patients: [], history: [] };
+  db = { patients: [], history: [] }; currentList = []; adminUsers = [];
   document.getElementById("appShell").style.display = "none";
   document.getElementById("loginScreen").style.display = "grid";
-  document.getElementById("loginEmail").value = "";
+  document.getElementById("adminTab").hidden = true;
+  document.getElementById("loginPassword").value = "";
+  document.getElementById("userLabel").textContent = "";
+  closeRowActionMenu(); clearForm(); clearAdminForm();
+  for (const id of ["listBody", "historyBody", "recentList", "adminUsersBody", "profissionaisList", "statsGrid", "specialtyList"]) document.getElementById(id).replaceChildren();
+  try { await supabaseClient.auth.signOut({ scope: "local" }); }
+  catch (_) { /* session is cleared below even if network is unavailable */ }
+  finally { sessionStorage.removeItem("hapvida-auth-v3"); }
+}
+
+let checkingAccess = false;
+async function checkActiveAccess() {
+  if (!currentUser || checkingAccess || adminBusy || document.getElementById("globalLoading").classList.contains("show")) return;
+  checkingAccess = true;
+  const previous = currentUser;
+  try {
+    const { data, error } = await supabaseClient.auth.getUser();
+    if (!currentUser || currentUser !== previous) return;
+    if (error || !data.user) throw new Error("Sessão expirada.");
+    const { data: profile, error: profileError } = await supabaseClient.from("app_usuarios").select("id,unidade,perfil,ativo").eq("id", previous.id).maybeSingle();
+    if (!currentUser || currentUser !== previous) return;
+    if (profileError || !profile?.ativo || profile.perfil !== previous.perfil || profile.unidade !== previous.unidade || data.user.email !== usernameEmail(previous.login)) throw new Error("Seu acesso mudou. Entre novamente.");
+  } catch (error) {
+    if (currentUser === previous) { await logoutUser(); showToast("Sessão encerrada. Entre novamente.", "error"); }
+  } finally { checkingAccess = false; }
 }
 
 async function tryAutoLogin() {
-  const savedEmail = localStorage.getItem(USER_STORAGE_KEY);
-
-  if (!savedEmail) {
-    document.getElementById("loginScreen").style.display = "grid";
-    document.getElementById("appShell").style.display = "none";
-    return;
-  }
-
-  document.getElementById("loginEmail").value = savedEmail;
-
+  localStorage.removeItem(USER_STORAGE_KEY);
+  localStorage.removeItem(STORAGE_KEY);
   try {
-    const { data, error } = await supabaseClient
-      .from("usuarios")
-      .select("email, unidade")
-      .ilike("email", savedEmail)
-      .maybeSingle();
+    const { data, error } = await supabaseClient.auth.getUser();
+    if (error || !data.user) return;
+    await readCurrentProfile(data.user);
+    await startLoggedArea();
+  } catch (_) { await logoutUser(); }
+}
 
-    if (!error && data) {
-      currentUser = {
-        email: data.email,
-        login: data.email,
-        nome: data.email,
-        unidade: data.unidade
-      };
-      await startLoggedArea();
-      return;
+async function adminRequest(action, payload = {}) {
+  if (!isAdmin()) throw new Error("Acesso restrito ao administrador.");
+  const { data, error } = await supabaseClient.auth.getSession();
+  if (error || !data.session) throw new Error("Sessão expirada. Entre novamente.");
+  const response = await fetch(`${SUPABASE_URL}/functions/v1/admin-usuarios`, {
+    method: "POST", headers: { "Content-Type": "application/json", apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${data.session.access_token}` },
+    body: JSON.stringify({ action, ...payload })
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || "Não foi possível concluir a operação administrativa.");
+  return result;
+}
+function clearAdminForm() {
+  adminEditingId = null;
+  document.getElementById("adminForm").reset();
+  document.getElementById("adminFormTitle").textContent = "Cadastrar usuário";
+  document.getElementById("adminSaveBtn").textContent = "Cadastrar usuário";
+  document.getElementById("adminSenha").required = true;
+  for (const id of ["adminUnidade", "adminPerfil", "adminAtivo"]) document.getElementById(id).disabled = false;
+  for (const id of ["adminLoginBtn", "adminPasswordBtn", "adminEditHelp"]) document.getElementById(id).hidden = true;
+}
+async function loadAdminUsers() {
+  if (!isAdmin()) return;
+  const body = document.getElementById("adminUsersBody");
+  document.getElementById("adminCount").textContent = "Carregando...";
+  try {
+    const result = await adminRequest("list");
+    if (!isAdmin()) return;
+    adminUsers = result.users;
+    body.replaceChildren();
+    for (const user of adminUsers) {
+      const row = body.insertRow();
+      for (const value of [user.nome, user.login, user.unidade, user.perfil === "admin" ? "Administrador" : "Funcionário", user.ativo ? "Ativo" : "Inativo"]) row.insertCell().textContent = value;
+      const button = document.createElement("button"); button.type = "button"; button.className = "btn btn-soft btn-small"; button.textContent = "Editar"; button.onclick = () => editAdminUser(user.id); row.insertCell().appendChild(button);
     }
-  } catch (error) {
-    console.error(error);
-  }
-
-  logoutUser();
+    document.getElementById("adminCount").textContent = `${adminUsers.length} usuário(s)`;
+  } catch (error) { body.replaceChildren(); document.getElementById("adminCount").textContent = "Falha ao carregar usuários"; showToast(error.message, "error"); }
+}
+function editAdminUser(id) {
+  if (adminBusy || !isAdmin()) return;
+  const user = adminUsers.find(u => u.id === id); if (!user) return;
+  clearAdminForm(); adminEditingId = id;
+  for (const [key, value] of Object.entries({ adminNome: user.nome, adminLogin: user.login, adminUnidade: user.unidade, adminPerfil: user.perfil, adminAtivo: String(user.ativo) })) document.getElementById(key).value = value;
+  document.getElementById("adminSenha").required = false;
+  for (const id of ["adminLoginBtn", "adminPasswordBtn", "adminEditHelp"]) document.getElementById(id).hidden = false;
+  for (const field of ["adminUnidade", "adminPerfil", "adminAtivo"]) document.getElementById(field).disabled = user.id === currentUser.id;
+  document.getElementById("adminFormTitle").textContent = "Editar usuário";
+  document.getElementById("adminSaveBtn").textContent = "Salvar dados";
+  document.getElementById("adminNome").focus();
+}
+function adminFormData() {
+  const val = id => document.getElementById(id).value;
+  return { id: adminEditingId, nome: val("adminNome").trim(), login: val("adminLogin").trim().toLowerCase(), password: val("adminSenha"), unidade: val("adminUnidade"), perfil: val("adminPerfil"), ativo: val("adminAtivo") === "true" };
+}
+async function saveAdminUser() {
+  if (adminBusy || !isAdmin()) return;
+  const payload = adminFormData();
+  if (!payload.nome) return showToast("Informe o nome.", "error");
+  if (!adminEditingId && (!usernameValid(payload.login) || payload.password.length < 12)) return showToast("Informe um login válido e senha de pelo menos 12 caracteres.", "error");
+  adminBusy = true; setLoading(true, "Salvando usuário...");
+  try {
+    if (adminEditingId) { delete payload.password; delete payload.login; }
+    await adminRequest(adminEditingId ? "update" : "create", payload);
+    clearAdminForm(); await loadAdminUsers(); showToast("Usuário salvo com sucesso.");
+  } catch (error) { showToast(error.message, "error"); }
+  finally { document.getElementById("adminSenha").value = ""; adminBusy = false; setLoading(false); }
+}
+async function changeAdminCredential(kind) {
+  if (adminBusy || !adminEditingId || !isAdmin()) return;
+  const data = adminFormData();
+  if (kind === "login" && !usernameValid(data.login)) return showToast("Informe um login válido.", "error");
+  if (kind === "password" && data.password.length < 12) return showToast("Informe uma nova senha com pelo menos 12 caracteres.", "error");
+  adminBusy = true; setLoading(true, "Atualizando credencial...");
+  try {
+    await adminRequest(kind === "login" ? "change-login" : "reset-password", { id: data.id, ...(kind === "login" ? { login: data.login } : { password: data.password }) });
+    if (data.id === currentUser.id) { await logoutUser(); showToast("Credencial atualizada. Entre novamente."); }
+    else { clearAdminForm(); await loadAdminUsers(); showToast("Credencial atualizada com sucesso."); }
+  } catch (error) { showToast(error.message, "error"); }
+  finally { document.getElementById("adminSenha").value = ""; adminBusy = false; setLoading(false); }
 }
 
 function getFormData() {
@@ -3184,7 +3282,7 @@ function getFormData() {
     telefone: document.getElementById("telefone").value.trim(),
     responsavel: document.getElementById("responsavel").value.trim(),
     matricula: document.getElementById("matricula").value.trim(),
-    unidade: currentUser?.unidade || document.getElementById("unidade").value,
+    unidade: isAdmin() ? document.getElementById("unidade").value : currentUser?.unidade,
     especialidade: selectedSpecialties()[0] || "",
     especialidades: selectedSpecialties(),
     profissional: document.getElementById("profissional").value.trim(),
@@ -3491,6 +3589,7 @@ function renderList() {
         <div class="patient-name">${escapeHTML(p.nome)}</div>
         <div class="muted">${escapeHTML(p.telefone)}${age ? " · " + age : ""}${p.responsavel ? " · Resp.: " + escapeHTML(p.responsavel) : ""}</div>
         ${p.matricula ? `<div class="muted">Matrícula/guia: ${escapeHTML(p.matricula)}</div>` : ""}
+        ${isAdmin() ? `<div class="muted">Unidade: ${escapeHTML(p.unidade)}</div>` : ""}
       </td>
 
       <td><span class="badge badge-blue">${escapeHTML(p.especialidade)}</span></td>
@@ -3499,7 +3598,7 @@ function renderList() {
 
       <td><span class="badge ${statusClass[p.status] || "badge-gray"}">${escapeHTML(p.status)}</span></td>
 
-      <td class="priority-${p.prioridade}">${escapeHTML(p.prioridade)}</td>
+      <td class="priority-${escapeHTML(p.prioridade)}">${escapeHTML(p.prioridade)}</td>
 
       <td class="mono">
         <div>Entrada: <strong>${formatDate(p.dataEntrada)}</strong></div>
@@ -3552,6 +3651,7 @@ function renderHistory() {
       <td>
         <div class="patient-name">${escapeHTML(p.nome)}</div>
         <div class="muted">${escapeHTML(p.telefone)}</div>
+        ${isAdmin() ? `<div class="muted">Unidade: ${escapeHTML(p.unidade)}</div>` : ""}
       </td>
 
       <td><span class="badge badge-blue">${escapeHTML(p.especialidade)}</span></td>
@@ -3659,7 +3759,7 @@ function renderDashboard() {
     ? recent.map(p => `
       <div class="recent-item">
         <strong>${escapeHTML(p.nome)}</strong>
-        <span>${escapeHTML(p.especialidade)} · Entrada em ${formatDate(p.dataEntrada)} · ${escapeHTML(p.status)}</span>
+        <span>${escapeHTML(p.especialidade)} · Entrada em ${formatDate(p.dataEntrada)} · ${escapeHTML(p.status)}${isAdmin() ? " · " + escapeHTML(p.unidade) : ""}</span>
       </div>
     `).join("")
     : `<div class="empty" style="padding:18px;">
@@ -3754,8 +3854,7 @@ async function initApp() {
   fillOptions();
   updateHeaderDate();
 
-  const loginInput = document.getElementById("loginEmail");
-  loginInput.addEventListener("keydown", event => {
+  for (const id of ["loginEmail", "loginPassword"]) document.getElementById(id).addEventListener("keydown", event => {
     if (event.key === "Enter") loginUser();
   });
 
@@ -3785,6 +3884,8 @@ async function initApp() {
   });
 
   await tryAutoLogin();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) checkActiveAccess(); });
+  setInterval(checkActiveAccess, 60000);
 }
 
 initApp();
