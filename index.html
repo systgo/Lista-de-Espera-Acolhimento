@@ -2889,7 +2889,9 @@ async function apiRequest(action, payload = {}) {
   }
 
   if (action === "save") {
-    const patient = patientForSupabase(payload.patient || {});
+    const patient = payload.patients
+      ? payload.patients.map(patientForSupabase)
+      : patientForSupabase(payload.patient || {});
 
     const { error } = await supabaseClient
       .from("pacientes")
@@ -2976,7 +2978,7 @@ function showToast(message, type = "success") {
   }, 2800);
 }
 
-function renderSpecialtyChoices(selected = [], single = false) {
+function renderSpecialtyChoices(selected = [], isEditing = false) {
   const group = document.getElementById("especialidade");
   const options = [...new Set([...especialidades, ...selected.filter(Boolean)])];
   group.innerHTML = "";
@@ -2984,7 +2986,7 @@ function renderSpecialtyChoices(selected = [], single = false) {
     const label = document.createElement("label");
     label.className = "specialty-option";
     const input = document.createElement("input");
-    input.type = single ? "radio" : "checkbox";
+    input.type = "checkbox";
     input.name = "especialidadesCadastro";
     input.id = `especialidadeOpcao${index}`;
     input.value = spec;
@@ -2992,9 +2994,9 @@ function renderSpecialtyChoices(selected = [], single = false) {
     label.append(input, document.createTextNode(spec));
     group.appendChild(label);
   });
-  document.getElementById("especialidadeLabel").firstChild.textContent = single ? "Especialidade " : "Especialidades ";
-  document.getElementById("especialidadeHelp").textContent = single
-    ? "Edite a especialidade deste registro. Os demais registros do paciente não serão alterados."
+  document.getElementById("especialidadeLabel").firstChild.textContent = "Especialidades ";
+  document.getElementById("especialidadeHelp").textContent = isEditing
+    ? "Selecione uma ou mais especialidades. Uma atualizará este registro e as adicionais gerarão registros independentes. Os demais registros do paciente não serão alterados."
     : "Selecione uma ou mais especialidades. Cada uma terá um registro independente, com os dados preenchidos abaixo.";
 }
 
@@ -3220,14 +3222,21 @@ async function savePatient() {
     item.dataConclusao = null;
   }
 
-  // A single batch insert prevents partial registration and never overwrites another patient.
+  // Preserve the edited record for its original specialty when still selected.
+  // Additional specialties get independent IDs and are saved in the same batch.
   const baseId = Math.max(Date.now(), ...db.patients.map(p => Number(p.id) + 1), ...db.history.map(p => Number(p.id) + 1));
-  const records = selected.map((spec, index) => ({
-    ...item, id: isEditing ? item.id : baseId + index, especialidade: spec
+  const ordered = isEditing && selected.includes(original?.especialidade)
+    ? [original.especialidade, ...selected.filter(spec => spec !== original.especialidade)]
+    : selected;
+  const records = ordered.map((spec, index) => ({
+    ...item,
+    id: isEditing && index === 0 ? item.id : baseId + index,
+    especialidade: spec,
+    criadoEm: isEditing && index > 0 ? item.atualizadoEm : item.criadoEm
   }));
   try {
     setButtonLoading(saveButton, true, isEditing ? "Atualizando..." : "Salvando...");
-    if (isEditing) await apiRequest("save", { patient: records[0] });
+    if (isEditing) await apiRequest("save", { patients: records });
     else await apiRequest("create", { patients: records });
     db = await loadDB();
     updateProfessionalsList();
