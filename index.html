@@ -3226,7 +3226,12 @@ async function loadAdminUsers() {
     for (const user of adminUsers) {
       const row = body.insertRow();
       for (const value of [user.nome, user.login, user.unidade, user.perfil === "admin" ? "Administrador" : "Funcionário", user.ativo ? "Ativo" : "Inativo"]) row.insertCell().textContent = value;
-      const button = document.createElement("button"); button.type = "button"; button.className = "btn btn-soft btn-small"; button.textContent = "Editar"; button.onclick = () => editAdminUser(user.id); row.insertCell().appendChild(button);
+      const actions = document.createElement("div"); actions.className = "row-actions"; actions.style.minWidth = "135px"; actions.style.flexWrap = "nowrap";
+      const button = document.createElement("button"); button.type = "button"; button.className = "btn btn-soft btn-small"; button.textContent = "Editar"; button.onclick = () => editAdminUser(user.id); actions.appendChild(button);
+      if (user.id !== currentUser.id) {
+        const remove = document.createElement("button"); remove.type = "button"; remove.className = "btn btn-danger btn-small"; remove.textContent = "Excluir"; remove.onclick = () => deleteAdminUser(user.id); actions.appendChild(remove);
+      }
+      row.insertCell().appendChild(actions);
     }
     document.getElementById("adminCount").textContent = `${adminUsers.length} usuário(s)`;
   } catch (error) { body.replaceChildren(); document.getElementById("adminCount").textContent = "Falha ao carregar usuários"; showToast(error.message, "error"); }
@@ -3243,6 +3248,24 @@ function editAdminUser(id) {
   document.getElementById("adminSaveBtn").textContent = "Salvar dados";
   document.getElementById("adminNome").focus();
 }
+async function deleteAdminUser(id) {
+  if (adminBusy || !isAdmin() || id === currentUser.id) return;
+  const user = adminUsers.find(u => u.id === id);
+  if (!user) return;
+  if (user.perfil === "admin" && user.ativo) return showToast("Desative o administrador antes de excluir sua conta.", "error");
+  adminBusy = true;
+  try {
+    const confirmed = await confirmAction({ title: "Excluir usuário definitivamente?", message: `O login ${user.login} (${user.nome}) será excluído permanentemente. Os registros de pacientes não serão excluídos. Esta ação não pode ser desfeita.`, confirmText: "Excluir usuário", danger: true });
+    if (!confirmed || !isAdmin() || id === currentUser.id) return;
+    setLoading(true, "Excluindo usuário...");
+    await adminRequest("delete", { id });
+    if (adminEditingId === id) clearAdminForm();
+    await loadAdminUsers();
+    showToast("Usuário excluído com sucesso.");
+  } catch (error) { showToast(error.message, "error"); }
+  finally { adminBusy = false; setLoading(false); }
+}
+
 function adminFormData() {
   const val = id => document.getElementById(id).value;
   return { id: adminEditingId, nome: val("adminNome").trim(), login: val("adminLogin").trim().toLowerCase(), password: val("adminSenha"), unidade: val("adminUnidade"), perfil: val("adminPerfil"), ativo: val("adminAtivo") === "true" };
